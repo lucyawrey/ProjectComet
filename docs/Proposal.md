@@ -1,4 +1,4 @@
-# Proposal: Project Comet
+# Proposal: Project Comet (Template)
 
 ## What is it?
 
