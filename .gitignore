@@ -17,3 +17,5 @@ TestResults/
 # Unity Performance Testing leaves its run files here
 shapeland/ShapeLand.Unity/Assets/Resources/PerformanceTestRun*
 *.gen.csproj
+shapeland/ShapeLand.Unity/NuGet.config
+shapeland/ShapeLand.Unity/global.json
