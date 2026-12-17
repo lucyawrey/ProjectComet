@@ -1,60 +1,59 @@
 using System;
 
-namespace Comet.Client
+namespace Comet.Client;
+
+public sealed class FixedStep
 {
-    public sealed class FixedStep
+    private bool _started;
+    private long _lastStep;
+    private double _now;
+
+    public FixedStep(int stepsPerSecond, int maxSteps = 15)
     {
-        private bool _started;
-        private long _lastStep;
-        private double _now;
-
-        public FixedStep(int stepsPerSecond, int maxSteps = 15)
+        if (stepsPerSecond <= 0)
         {
-            if (stepsPerSecond <= 0)
-            {
-                throw new ArgumentOutOfRangeException(nameof(stepsPerSecond));
-            }
-
-            StepsPerSecond = stepsPerSecond;
-            StepSeconds = 1.0 / stepsPerSecond;
-            MaxSteps = maxSteps;
+            throw new ArgumentOutOfRangeException(nameof(stepsPerSecond));
         }
 
-        public int StepsPerSecond { get; }
+        StepsPerSecond = stepsPerSecond;
+        StepSeconds = 1.0 / stepsPerSecond;
+        MaxSteps = maxSteps;
+    }
 
-        public double StepSeconds { get; }
+    public int StepsPerSecond { get; }
 
-        public int MaxSteps { get; }
+    public double StepSeconds { get; }
 
-        public long LastStep => _lastStep;
+    public int MaxSteps { get; }
 
-        /// <summary>From 0 to 1: how far past the last step the frame is, as a fraction of a step.</summary>
-        public float Alpha => _started ? (float)Math.Min(1, Math.Max(0, _now * StepsPerSecond - _lastStep)) : 0;
+    public long LastStep => _lastStep;
 
-        public int Advance(double now)
+    /// <summary>From 0 to 1: how far past the last step the frame is, as a fraction of a step.</summary>
+    public float Alpha => _started ? (float)Math.Min(1, Math.Max(0, _now * StepsPerSecond - _lastStep)) : 0;
+
+    public int Advance(double now)
+    {
+        _now = now;
+        var due = (long)Math.Floor(now * StepsPerSecond);
+        if (!_started)
         {
-            _now = now;
-            var due = (long)Math.Floor(now * StepsPerSecond);
-            if (!_started)
-            {
-                _started = true;
-                _lastStep = due;
-                return 0;
-            }
-
-            if (due <= _lastStep)
-            {
-                return 0;
-            }
-
-            var steps = due - _lastStep;
+            _started = true;
             _lastStep = due;
-            return (int)Math.Min(steps, MaxSteps);
+            return 0;
         }
 
-        public void Reset()
+        if (due <= _lastStep)
         {
-            _started = false;
+            return 0;
         }
+
+        var steps = due - _lastStep;
+        _lastStep = due;
+        return (int)Math.Min(steps, MaxSteps);
+    }
+
+    public void Reset()
+    {
+        _started = false;
     }
 }

@@ -1,13 +1,12 @@
 using System;
 
-namespace Comet.Protocol
-{
-    public sealed class ProtocolException : Exception
-    {
-        public ProtocolException(string message)
-            : base(message) { }
+namespace Comet.Protocol;
 
-        public ProtocolException(string message, Exception inner)
-            : base(message, inner) { }
-    }
+public sealed class ProtocolException : Exception
+{
+    public ProtocolException(string message)
+        : base(message) { }
+
+    public ProtocolException(string message, Exception inner)
+        : base(message, inner) { }
 }

@@ -1,17 +1,16 @@
 using MessagePack;
 
-namespace ShapeLand.Shared.Messages
+namespace ShapeLand.Shared.Messages;
+
+[MessagePackObject]
+public struct SpawnSet
 {
-    [MessagePackObject]
-    public struct SpawnSet
-    {
-        [Key(0)]
-        public int Spawn;
+    [Key(0)]
+    public int Spawn;
 
-        [Key(1)]
-        public bool Claimed;
-    }
-
-    [MessagePackObject]
-    public struct ReturnToSpawn { }
+    [Key(1)]
+    public bool Claimed;
 }
+
+[MessagePackObject]
+public struct ReturnToSpawn { }

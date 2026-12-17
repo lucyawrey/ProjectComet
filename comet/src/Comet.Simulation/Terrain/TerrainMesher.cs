@@ -3,330 +3,329 @@ using System.Collections.Generic;
 using System.Numerics;
 using Comet.Content;
 
-namespace Comet.Simulation
+namespace Comet.Simulation;
+
+public sealed class TerrainMesh
 {
-    public sealed class TerrainMesh
+    /// <summary>Three corners per triangle, relative to the chunk's origin, wound clockwise from the front (Unity's convention).</summary>
+    public List<Vector3> Positions { get; } = new List<Vector3>();
+
+    public List<uint> Colors { get; } = new List<uint>();
+
+    internal void Add(Vector3 a, Vector3 b, Vector3 c, uint colorA, uint colorB, uint colorC)
     {
-        /// <summary>Three corners per triangle, relative to the chunk's origin, wound clockwise from the front (Unity's convention).</summary>
-        public List<Vector3> Positions { get; } = new List<Vector3>();
+        Positions.Add(a);
+        Positions.Add(b);
+        Positions.Add(c);
+        Colors.Add(colorA);
+        Colors.Add(colorB);
+        Colors.Add(colorC);
+    }
+}
 
-        public List<uint> Colors { get; } = new List<uint>();
-
-        internal void Add(Vector3 a, Vector3 b, Vector3 c, uint colorA, uint colorB, uint colorC)
+public static class TerrainMesher
+{
+    /// <param name="only">Mesh only these chunks (null for all); a chunk left with no terrain has no entry.</param>
+    public static Dictionary<ChunkCoord, TerrainMesh> Build(ZoneTerrain terrain, uint groundColor, uint underColor, ISet<ChunkCoord>? only = null)
+    {
+        var meshes = new Dictionary<ChunkCoord, TerrainMesh>();
+        foreach (var piece in terrain.Pieces)
         {
-            Positions.Add(a);
-            Positions.Add(b);
-            Positions.Add(c);
-            Colors.Add(colorA);
-            Colors.Add(colorB);
-            Colors.Add(colorC);
+            if (piece.Tiles.Count > 0)
+            {
+                new PieceMesher(terrain, piece, groundColor, underColor, meshes, only).Build();
+            }
         }
+
+        return meshes;
     }
 
-    public static class TerrainMesher
+    private sealed class PieceMesher
     {
-        /// <param name="only">Mesh only these chunks (null for all); a chunk left with no terrain has no entry.</param>
-        public static Dictionary<ChunkCoord, TerrainMesh> Build(ZoneTerrain terrain, uint groundColor, uint underColor, ISet<ChunkCoord>? only = null)
-        {
-            var meshes = new Dictionary<ChunkCoord, TerrainMesh>();
-            foreach (var piece in terrain.Pieces)
-            {
-                if (piece.Tiles.Count > 0)
-                {
-                    new PieceMesher(terrain, piece, groundColor, underColor, meshes, only).Build();
-                }
-            }
+        private readonly ZoneTerrain _terrain;
+        private readonly ZoneTerrain.Piece _piece;
+        private readonly uint _groundColor;
+        private readonly uint _underColor;
+        private readonly Dictionary<ChunkCoord, TerrainMesh> _meshes;
+        private readonly ISet<ChunkCoord>? _only;
 
-            return meshes;
+        private readonly int _minX;
+        private readonly int _minZ;
+        private readonly int _width;
+        private readonly int _depth;
+        private readonly bool[] _ground;
+        private readonly bool[] _outside;
+
+        private readonly float[] _top;
+        private readonly float[] _bottom;
+        private readonly uint[] _color;
+        private readonly uint[] _under;
+
+        public PieceMesher(
+            ZoneTerrain terrain,
+            ZoneTerrain.Piece piece,
+            uint groundColor,
+            uint underColor,
+            Dictionary<ChunkCoord, TerrainMesh> meshes,
+            ISet<ChunkCoord>? only
+        )
+        {
+            _terrain = terrain;
+            _piece = piece;
+            _groundColor = piece.Settings.GroundColor ?? groundColor;
+            _underColor = piece.Settings.UnderColor ?? underColor;
+            _meshes = meshes;
+            _only = only;
+            var (minX, minZ, maxX, maxZ) = piece.Extent;
+            _minX = minX - 1;
+            _minZ = minZ - 1;
+            _width = maxX - minX + 2;
+            _depth = maxZ - minZ + 2;
+            _ground = new bool[_width * _depth * 2];
+            _outside = new bool[_ground.Length];
+            var samples = (_width + 1) * (_depth + 1);
+            _top = new float[samples];
+            _bottom = new float[samples];
+            _color = new uint[samples];
+            _under = new uint[samples];
         }
 
-        private sealed class PieceMesher
+        public void Build()
         {
-            private readonly ZoneTerrain _terrain;
-            private readonly ZoneTerrain.Piece _piece;
-            private readonly uint _groundColor;
-            private readonly uint _underColor;
-            private readonly Dictionary<ChunkCoord, TerrainMesh> _meshes;
-            private readonly ISet<ChunkCoord>? _only;
-
-            private readonly int _minX;
-            private readonly int _minZ;
-            private readonly int _width;
-            private readonly int _depth;
-            private readonly bool[] _ground;
-            private readonly bool[] _outside;
-
-            private readonly float[] _top;
-            private readonly float[] _bottom;
-            private readonly uint[] _color;
-            private readonly uint[] _under;
-
-            public PieceMesher(
-                ZoneTerrain terrain,
-                ZoneTerrain.Piece piece,
-                uint groundColor,
-                uint underColor,
-                Dictionary<ChunkCoord, TerrainMesh> meshes,
-                ISet<ChunkCoord>? only
-            )
+            var (fromX, fromZ, toX, toZ) = (int.MinValue, int.MinValue, int.MaxValue, int.MaxValue);
+            if (_only != null)
             {
-                _terrain = terrain;
-                _piece = piece;
-                _groundColor = piece.Settings.GroundColor ?? groundColor;
-                _underColor = piece.Settings.UnderColor ?? underColor;
-                _meshes = meshes;
-                _only = only;
-                var (minX, minZ, maxX, maxZ) = piece.Extent;
-                _minX = minX - 1;
-                _minZ = minZ - 1;
-                _width = maxX - minX + 2;
-                _depth = maxZ - minZ + 2;
-                _ground = new bool[_width * _depth * 2];
-                _outside = new bool[_ground.Length];
-                var samples = (_width + 1) * (_depth + 1);
-                _top = new float[samples];
-                _bottom = new float[samples];
-                _color = new uint[samples];
-                _under = new uint[samples];
+                (fromX, fromZ, toX, toZ) = (int.MaxValue, int.MaxValue, int.MinValue, int.MinValue);
+                foreach (var chunk in _only)
+                {
+                    fromX = Math.Min(fromX, chunk.X * ZoneGrid.ChunkSize);
+                    fromZ = Math.Min(fromZ, chunk.Z * ZoneGrid.ChunkSize);
+                    toX = Math.Max(toX, (chunk.X + 1) * ZoneGrid.ChunkSize);
+                    toZ = Math.Max(toZ, (chunk.Z + 1) * ZoneGrid.ChunkSize);
+                }
             }
 
-            public void Build()
+            var flatBottom = _piece.BottomHeight;
+            _piece.ReadHeights(_minX, _minZ, _width + 1, _top);
+            for (var z = Math.Max(_minZ, fromZ); z <= Math.Min(_minZ + _depth, toZ); z++)
             {
-                var (fromX, fromZ, toX, toZ) = (int.MinValue, int.MinValue, int.MaxValue, int.MaxValue);
-                if (_only != null)
+                for (var x = Math.Max(_minX, fromX); x <= Math.Min(_minX + _width, toX); x++)
                 {
-                    (fromX, fromZ, toX, toZ) = (int.MaxValue, int.MaxValue, int.MinValue, int.MinValue);
-                    foreach (var chunk in _only)
+                    var i = Sample(x, z);
+                    if (!float.IsNaN(_top[i]))
                     {
-                        fromX = Math.Min(fromX, chunk.X * ZoneGrid.ChunkSize);
-                        fromZ = Math.Min(fromZ, chunk.Z * ZoneGrid.ChunkSize);
-                        toX = Math.Max(toX, (chunk.X + 1) * ZoneGrid.ChunkSize);
-                        toZ = Math.Max(toZ, (chunk.Z + 1) * ZoneGrid.ChunkSize);
-                    }
-                }
-
-                var flatBottom = _piece.BottomHeight;
-                _piece.ReadHeights(_minX, _minZ, _width + 1, _top);
-                for (var z = Math.Max(_minZ, fromZ); z <= Math.Min(_minZ + _depth, toZ); z++)
-                {
-                    for (var x = Math.Max(_minX, fromX); x <= Math.Min(_minX + _width, toX); x++)
-                    {
-                        var i = Sample(x, z);
-                        if (!float.IsNaN(_top[i]))
-                        {
-                            _bottom[i] = _piece.TryGetUnderside(x, z, out var under) ? under : flatBottom;
-                            _color[i] = _piece.ColorAt(x, z, _groundColor);
-                            _under[i] = _piece.UndersideColorAt(x, z, _underColor);
-                        }
-                    }
-                }
-
-                var row = _width + 1;
-                for (var cz = 0; cz < _depth; cz++)
-                {
-                    for (var cx = 0; cx < _width; cx++)
-                    {
-                        var s = cz * row + cx;
-                        var corner = !float.IsNaN(_top[s + 1]) && !float.IsNaN(_top[s + row]);
-                        var cell = (cz * _width + cx) * 2;
-                        _ground[cell] = corner && !float.IsNaN(_top[s]);
-                        _ground[cell + 1] = corner && !float.IsNaN(_top[s + row + 1]);
-                    }
-                }
-
-                MarkOutside();
-                for (var cz = _minZ; cz < _minZ + _depth; cz++)
-                {
-                    for (var cx = _minX; cx < _minX + _width; cx++)
-                    {
-                        var chunk = new ChunkCoord(FloorDiv(cx, ZoneGrid.ChunkSize), FloorDiv(cz, ZoneGrid.ChunkSize));
-                        if (_only != null && !_only.Contains(chunk))
-                        {
-                            continue;
-                        }
-
-                        for (var half = 0; half < 2; half++)
-                        {
-                            if (_ground[Index(cx, cz, half)])
-                            {
-                                AddTriangle(chunk, cx, cz, half);
-                            }
-                        }
+                        _bottom[i] = _piece.TryGetUnderside(x, z, out var under) ? under : flatBottom;
+                        _color[i] = _piece.ColorAt(x, z, _groundColor);
+                        _under[i] = _piece.UndersideColorAt(x, z, _underColor);
                     }
                 }
             }
 
-            private int Index(int cx, int cz, int half) => ((cz - _minZ) * _width + (cx - _minX)) * 2 + half;
-
-            private int Sample(int x, int z) => (z - _minZ) * (_width + 1) + (x - _minX);
-
-            private int Sample((int X, int Z) sample) => Sample(sample.X, sample.Z);
-
-            private static ((int X, int Z) A, (int X, int Z) B, (int X, int Z) C) Corners(int cx, int cz, int half) =>
-                half == 0 ? ((cx, cz), (cx, cz + 1), (cx + 1, cz)) : ((cx + 1, cz), (cx, cz + 1), (cx + 1, cz + 1));
-
-            private static (int X, int Z, int Half) Neighbor(int cx, int cz, int half, int edge) =>
-                half == 0
-                    ? edge == 0
-                        ? (cx - 1, cz, 1)
-                        : edge == 1
-                            ? (cx, cz, 1)
-                            : (cx, cz - 1, 1)
-                    : edge == 0
-                        ? (cx, cz, 0)
-                        : edge == 1
-                            ? (cx, cz + 1, 0)
-                            : (cx + 1, cz, 0);
-
-            private void MarkOutside()
+            var row = _width + 1;
+            for (var cz = 0; cz < _depth; cz++)
             {
-                var queue = new int[_ground.Length];
-                int head = 0,
-                    tail = 0;
-                for (var cz = 0; cz < _depth; cz++)
+                for (var cx = 0; cx < _width; cx++)
                 {
-                    for (var cx = 0; cx < _width; cx++)
-                    {
-                        if (cx == 0 || cz == 0 || cx == _width - 1 || cz == _depth - 1)
-                        {
-                            Visit((cz * _width + cx) * 2, queue, ref tail);
-                            Visit((cz * _width + cx) * 2 + 1, queue, ref tail);
-                        }
-                    }
-                }
-
-                while (head < tail)
-                {
-                    var index = queue[head++];
-                    var cell = index >> 1;
-                    int cx = cell % _width,
-                        cz = cell / _width;
-                    if ((index & 1) == 0)
-                    {
-                        Visit(index + 1, queue, ref tail);
-                        if (cx > 0)
-                        {
-                            Visit(index - 1, queue, ref tail);
-                        }
-
-                        if (cz > 0)
-                        {
-                            Visit(index - _width * 2 + 1, queue, ref tail);
-                        }
-                    }
-                    else
-                    {
-                        Visit(index - 1, queue, ref tail);
-                        if (cz < _depth - 1)
-                        {
-                            Visit(index + _width * 2 - 1, queue, ref tail);
-                        }
-
-                        if (cx < _width - 1)
-                        {
-                            Visit(index + 1, queue, ref tail);
-                        }
-                    }
+                    var s = cz * row + cx;
+                    var corner = !float.IsNaN(_top[s + 1]) && !float.IsNaN(_top[s + row]);
+                    var cell = (cz * _width + cx) * 2;
+                    _ground[cell] = corner && !float.IsNaN(_top[s]);
+                    _ground[cell + 1] = corner && !float.IsNaN(_top[s + row + 1]);
                 }
             }
 
-            private void Visit(int index, int[] queue, ref int tail)
+            MarkOutside();
+            for (var cz = _minZ; cz < _minZ + _depth; cz++)
             {
-                if (!_ground[index] && !_outside[index])
+                for (var cx = _minX; cx < _minX + _width; cx++)
                 {
-                    _outside[index] = true;
-                    queue[tail++] = index;
-                }
-            }
-
-            private void AddTriangle(ChunkCoord chunk, int cx, int cz, int half)
-            {
-                if (!_meshes.TryGetValue(chunk, out var mesh))
-                {
-                    mesh = new TerrainMesh();
-                    _meshes.Add(chunk, mesh);
-                }
-
-                var origin = chunk.Origin;
-                var (a, b, c) = Corners(cx, cz, half);
-                mesh.Add(Top(a) - origin, Top(b) - origin, Top(c) - origin, _color[Sample(a)], _color[Sample(b)], _color[Sample(c)]);
-
-                var settings = _piece.Settings;
-                if (settings.RimSkirts)
-                {
-                    mesh.Add(Bottom(a) - origin, Bottom(c) - origin, Bottom(b) - origin, _under[Sample(a)], _under[Sample(c)], _under[Sample(b)]);
-                }
-
-                for (var edge = 0; edge < 3; edge++)
-                {
-                    var (nx, nz, nh) = Neighbor(cx, cz, half, edge);
-                    var index = Index(nx, nz, nh);
-                    if (_ground[index] || !(_outside[index] ? settings.RimSkirts : settings.HoleSkirts))
+                    var chunk = new ChunkCoord(FloorDiv(cx, ZoneGrid.ChunkSize), FloorDiv(cz, ZoneGrid.ChunkSize));
+                    if (_only != null && !_only.Contains(chunk))
                     {
                         continue;
                     }
 
-                    var (p, q, inner) =
-                        edge == 0 ? (a, b, c)
-                        : edge == 1 ? (b, c, a)
-                        : (c, a, b);
-                    AddWall(mesh, origin, p, q, inner);
+                    for (var half = 0; half < 2; half++)
+                    {
+                        if (_ground[Index(cx, cz, half)])
+                        {
+                            AddTriangle(chunk, cx, cz, half);
+                        }
+                    }
+                }
+            }
+        }
+
+        private int Index(int cx, int cz, int half) => ((cz - _minZ) * _width + (cx - _minX)) * 2 + half;
+
+        private int Sample(int x, int z) => (z - _minZ) * (_width + 1) + (x - _minX);
+
+        private int Sample((int X, int Z) sample) => Sample(sample.X, sample.Z);
+
+        private static ((int X, int Z) A, (int X, int Z) B, (int X, int Z) C) Corners(int cx, int cz, int half) =>
+            half == 0 ? ((cx, cz), (cx, cz + 1), (cx + 1, cz)) : ((cx + 1, cz), (cx, cz + 1), (cx + 1, cz + 1));
+
+        private static (int X, int Z, int Half) Neighbor(int cx, int cz, int half, int edge) =>
+            half == 0
+                ? edge == 0
+                    ? (cx - 1, cz, 1)
+                    : edge == 1
+                        ? (cx, cz, 1)
+                        : (cx, cz - 1, 1)
+                : edge == 0
+                    ? (cx, cz, 0)
+                    : edge == 1
+                        ? (cx, cz + 1, 0)
+                        : (cx + 1, cz, 0);
+
+        private void MarkOutside()
+        {
+            var queue = new int[_ground.Length];
+            int head = 0,
+                tail = 0;
+            for (var cz = 0; cz < _depth; cz++)
+            {
+                for (var cx = 0; cx < _width; cx++)
+                {
+                    if (cx == 0 || cz == 0 || cx == _width - 1 || cz == _depth - 1)
+                    {
+                        Visit((cz * _width + cx) * 2, queue, ref tail);
+                        Visit((cz * _width + cx) * 2 + 1, queue, ref tail);
+                    }
                 }
             }
 
-            private void AddWall(TerrainMesh mesh, Vector3 origin, (int X, int Z) p, (int X, int Z) q, (int X, int Z) inner)
+            while (head < tail)
             {
-                Vector3 pTop = Top(p),
-                    qTop = Top(q);
-                Vector3 pBottom = WallBottom(p, pTop.Y),
-                    qBottom = WallBottom(q, qTop.Y);
-                if (pBottom.Y >= pTop.Y && qBottom.Y >= qTop.Y)
+                var index = queue[head++];
+                var cell = index >> 1;
+                int cx = cell % _width,
+                    cz = cell / _width;
+                if ((index & 1) == 0)
                 {
-                    return;
-                }
+                    Visit(index + 1, queue, ref tail);
+                    if (cx > 0)
+                    {
+                        Visit(index - 1, queue, ref tail);
+                    }
 
-                var outward = (pTop + qTop) / 2 - Top(inner);
-                var normal = Vector3.Cross(qTop - pTop, qBottom - pTop);
-                pTop -= origin;
-                qTop -= origin;
-                pBottom -= origin;
-                qBottom -= origin;
-                uint pColor = _under[Sample(p)],
-                    qColor = _under[Sample(q)];
-                if (Vector3.Dot(new Vector3(normal.X, 0, normal.Z), new Vector3(outward.X, 0, outward.Z)) >= 0)
-                {
-                    mesh.Add(pTop, qTop, qBottom, pColor, qColor, qColor);
-                    mesh.Add(pTop, qBottom, pBottom, pColor, qColor, pColor);
+                    if (cz > 0)
+                    {
+                        Visit(index - _width * 2 + 1, queue, ref tail);
+                    }
                 }
                 else
                 {
-                    mesh.Add(pTop, qBottom, qTop, pColor, qColor, qColor);
-                    mesh.Add(pTop, pBottom, qBottom, pColor, pColor, qColor);
-                }
-            }
-
-            private Vector3 Top((int X, int Z) sample) => At(sample, _top[Sample(sample)]);
-
-            private Vector3 Bottom((int X, int Z) sample) => At(sample, _bottom[Sample(sample)]);
-
-            private Vector3 WallBottom((int X, int Z) sample, float top)
-            {
-                var bottom = Bottom(sample);
-                foreach (var other in _terrain.Pieces)
-                {
-                    if (other != _piece && other.TryGetHeight(sample.X, sample.Z, out var ground) && ground < top && ground > bottom.Y)
+                    Visit(index - 1, queue, ref tail);
+                    if (cz < _depth - 1)
                     {
-                        bottom.Y = ground;
+                        Visit(index + _width * 2 - 1, queue, ref tail);
+                    }
+
+                    if (cx < _width - 1)
+                    {
+                        Visit(index + 1, queue, ref tail);
                     }
                 }
+            }
+        }
 
-                return bottom;
+        private void Visit(int index, int[] queue, ref int tail)
+        {
+            if (!_ground[index] && !_outside[index])
+            {
+                _outside[index] = true;
+                queue[tail++] = index;
+            }
+        }
+
+        private void AddTriangle(ChunkCoord chunk, int cx, int cz, int half)
+        {
+            if (!_meshes.TryGetValue(chunk, out var mesh))
+            {
+                mesh = new TerrainMesh();
+                _meshes.Add(chunk, mesh);
             }
 
-            private static Vector3 At((int X, int Z) sample, float height) =>
-                new Vector3(sample.X * ZoneGrid.SampleSpacing, height, sample.Z * ZoneGrid.SampleSpacing);
+            var origin = chunk.Origin;
+            var (a, b, c) = Corners(cx, cz, half);
+            mesh.Add(Top(a) - origin, Top(b) - origin, Top(c) - origin, _color[Sample(a)], _color[Sample(b)], _color[Sample(c)]);
 
-            private static int FloorDiv(int a, int b) => a >= 0 ? a / b : (a - b + 1) / b;
+            var settings = _piece.Settings;
+            if (settings.RimSkirts)
+            {
+                mesh.Add(Bottom(a) - origin, Bottom(c) - origin, Bottom(b) - origin, _under[Sample(a)], _under[Sample(c)], _under[Sample(b)]);
+            }
+
+            for (var edge = 0; edge < 3; edge++)
+            {
+                var (nx, nz, nh) = Neighbor(cx, cz, half, edge);
+                var index = Index(nx, nz, nh);
+                if (_ground[index] || !(_outside[index] ? settings.RimSkirts : settings.HoleSkirts))
+                {
+                    continue;
+                }
+
+                var (p, q, inner) =
+                    edge == 0 ? (a, b, c)
+                    : edge == 1 ? (b, c, a)
+                    : (c, a, b);
+                AddWall(mesh, origin, p, q, inner);
+            }
         }
+
+        private void AddWall(TerrainMesh mesh, Vector3 origin, (int X, int Z) p, (int X, int Z) q, (int X, int Z) inner)
+        {
+            Vector3 pTop = Top(p),
+                qTop = Top(q);
+            Vector3 pBottom = WallBottom(p, pTop.Y),
+                qBottom = WallBottom(q, qTop.Y);
+            if (pBottom.Y >= pTop.Y && qBottom.Y >= qTop.Y)
+            {
+                return;
+            }
+
+            var outward = (pTop + qTop) / 2 - Top(inner);
+            var normal = Vector3.Cross(qTop - pTop, qBottom - pTop);
+            pTop -= origin;
+            qTop -= origin;
+            pBottom -= origin;
+            qBottom -= origin;
+            uint pColor = _under[Sample(p)],
+                qColor = _under[Sample(q)];
+            if (Vector3.Dot(new Vector3(normal.X, 0, normal.Z), new Vector3(outward.X, 0, outward.Z)) >= 0)
+            {
+                mesh.Add(pTop, qTop, qBottom, pColor, qColor, qColor);
+                mesh.Add(pTop, qBottom, pBottom, pColor, qColor, pColor);
+            }
+            else
+            {
+                mesh.Add(pTop, qBottom, qTop, pColor, qColor, qColor);
+                mesh.Add(pTop, pBottom, qBottom, pColor, pColor, qColor);
+            }
+        }
+
+        private Vector3 Top((int X, int Z) sample) => At(sample, _top[Sample(sample)]);
+
+        private Vector3 Bottom((int X, int Z) sample) => At(sample, _bottom[Sample(sample)]);
+
+        private Vector3 WallBottom((int X, int Z) sample, float top)
+        {
+            var bottom = Bottom(sample);
+            foreach (var other in _terrain.Pieces)
+            {
+                if (other != _piece && other.TryGetHeight(sample.X, sample.Z, out var ground) && ground < top && ground > bottom.Y)
+                {
+                    bottom.Y = ground;
+                }
+            }
+
+            return bottom;
+        }
+
+        private static Vector3 At((int X, int Z) sample, float height) =>
+            new Vector3(sample.X * ZoneGrid.SampleSpacing, height, sample.Z * ZoneGrid.SampleSpacing);
+
+        private static int FloorDiv(int a, int b) => a >= 0 ? a / b : (a - b + 1) / b;
     }
 }

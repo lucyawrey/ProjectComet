@@ -21,7 +21,7 @@ The shared base for games built on Comet: the network protocol, the movement sim
 | `unity/Editor/` | The zone editor (below), the content build menu (`ContentBuild`), the local game server (`LocalServer`, `ServerOptionsWindow`; below) and `CometSettings`, each game's settings for these tools. | Unity editor |
 | `tests/` | xUnit tests, one project per library. | |
 
-`Comet.Protocol`, `Comet.Simulation`, `Comet.Client`, `Comet.Content` and `Comet.ZoneFiles` also target `netstandard2.1` with C# 9, since Unity loads them as source packages (each folder has a `package.json` and an `.asmdef`; `Comet.ZoneFiles` is editor-only). The rest target .NET 10 only.
+`Comet.Protocol`, `Comet.Simulation`, `Comet.Client`, `Comet.Content` and `Comet.ZoneFiles` are also Unity source packages (each folder has a `package.json` and an `.asmdef`; `Comet.ZoneFiles` is editor-only). The rest target .NET 10 only.
 
 ## How a move travels
 

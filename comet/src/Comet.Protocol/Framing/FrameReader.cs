@@ -2,75 +2,74 @@ using System;
 using System.Buffers.Binary;
 using MessagePack;
 
-namespace Comet.Protocol.Framing
+namespace Comet.Protocol.Framing;
+
+public struct FrameReader
 {
-    public struct FrameReader
+    /// <summary>The largest frame clients accept from the server; the server keeps its frames under it.</summary>
+    public const int MaxServerFrameSize = 64 * 1024;
+
+    private ReadOnlyMemory<byte> _remaining;
+
+    private FrameReader(uint tick, ReadOnlyMemory<byte> messages)
     {
-        /// <summary>The largest frame clients accept from the server; the server keeps its frames under it.</summary>
-        public const int MaxServerFrameSize = 64 * 1024;
+        Tick = tick;
+        _remaining = messages;
+    }
 
-        private ReadOnlyMemory<byte> _remaining;
+    /// <summary>The server's tick from the server; from a client, the server tick it stamps its report with.</summary>
+    public uint Tick { get; }
 
-        private FrameReader(uint tick, ReadOnlyMemory<byte> messages)
+    public static FrameReader Create(ReadOnlyMemory<byte> frame)
+    {
+        if (frame.Length < MessageWriter.TickSize)
         {
-            Tick = tick;
-            _remaining = messages;
+            throw new ProtocolException("Frame is shorter than its header.");
+        }
+        var tick = BinaryPrimitives.ReadUInt32LittleEndian(frame.Span);
+        return new FrameReader(tick, frame.Slice(MessageWriter.TickSize));
+    }
+
+    public bool TryReadNext(out ushort messageId, out ReadOnlyMemory<byte> payload)
+    {
+        if (_remaining.IsEmpty)
+        {
+            messageId = 0;
+            payload = default;
+            return false;
         }
 
-        /// <summary>The server's tick from the server; from a client, the server tick it stamps its report with.</summary>
-        public uint Tick { get; }
-
-        public static FrameReader Create(ReadOnlyMemory<byte> frame)
+        var span = _remaining.Span;
+        if (!Varint.TryRead(span, out var id, out var idSize) || id > ushort.MaxValue)
         {
-            if (frame.Length < MessageWriter.TickSize)
-            {
-                throw new ProtocolException("Frame is shorter than its header.");
-            }
-            var tick = BinaryPrimitives.ReadUInt32LittleEndian(frame.Span);
-            return new FrameReader(tick, frame.Slice(MessageWriter.TickSize));
+            throw new ProtocolException("Malformed message ID.");
+        }
+        if (!Varint.TryRead(span.Slice(idSize), out var length, out var lengthSize))
+        {
+            throw new ProtocolException("Malformed message length.");
+        }
+        var headerSize = idSize + lengthSize;
+        if (length > (uint)(_remaining.Length - headerSize))
+        {
+            throw new ProtocolException("Message length runs past the end of the frame.");
         }
 
-        public bool TryReadNext(out ushort messageId, out ReadOnlyMemory<byte> payload)
+        messageId = (ushort)id;
+        payload = _remaining.Slice(headerSize, (int)length);
+        _remaining = _remaining.Slice(headerSize + (int)length);
+        return true;
+    }
+
+    /// <param name="options">Serializer options; <see cref="ProtocolSerializer.Options"/> (Comet's messages only) if null.</param>
+    public static T Decode<T>(ReadOnlyMemory<byte> payload, MessagePackSerializerOptions? options = null)
+    {
+        try
         {
-            if (_remaining.IsEmpty)
-            {
-                messageId = 0;
-                payload = default;
-                return false;
-            }
-
-            var span = _remaining.Span;
-            if (!Varint.TryRead(span, out var id, out var idSize) || id > ushort.MaxValue)
-            {
-                throw new ProtocolException("Malformed message ID.");
-            }
-            if (!Varint.TryRead(span.Slice(idSize), out var length, out var lengthSize))
-            {
-                throw new ProtocolException("Malformed message length.");
-            }
-            var headerSize = idSize + lengthSize;
-            if (length > (uint)(_remaining.Length - headerSize))
-            {
-                throw new ProtocolException("Message length runs past the end of the frame.");
-            }
-
-            messageId = (ushort)id;
-            payload = _remaining.Slice(headerSize, (int)length);
-            _remaining = _remaining.Slice(headerSize + (int)length);
-            return true;
+            return MessagePackSerializer.Deserialize<T>(payload, options ?? ProtocolSerializer.Options);
         }
-
-        /// <param name="options">Serializer options; <see cref="ProtocolSerializer.Options"/> (Comet's messages only) if null.</param>
-        public static T Decode<T>(ReadOnlyMemory<byte> payload, MessagePackSerializerOptions? options = null)
+        catch (MessagePackSerializationException e)
         {
-            try
-            {
-                return MessagePackSerializer.Deserialize<T>(payload, options ?? ProtocolSerializer.Options);
-            }
-            catch (MessagePackSerializationException e)
-            {
-                throw new ProtocolException($"Malformed {typeof(T).Name} payload.", e);
-            }
+            throw new ProtocolException($"Malformed {typeof(T).Name} payload.", e);
         }
     }
 }

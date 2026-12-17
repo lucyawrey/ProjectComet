@@ -4,100 +4,99 @@ using Comet.Content;
 using Comet.Simulation;
 using ShapeLand.Shared.Content;
 
-namespace ShapeLand.Shared.World
+namespace ShapeLand.Shared.World;
+
+public static class ShapeLandWorld
 {
-    public static class ShapeLandWorld
+    public static (Zone Zone, SpawnPoint Spawn) StartOf(ShapeLandContent content, Shape shape) =>
+        Triggers.FindSpawn(content.Zones.All, shape.Spawn)
+        ?? throw new System.InvalidOperationException($"{shape.Id}'s spawn '{shape.Spawn}' isn't in any zone.");
+
+    public static float TeleportSpeed(ShapeLandContent content)
     {
-        public static (Zone Zone, SpawnPoint Spawn) StartOf(ShapeLandContent content, Shape shape) =>
-            Triggers.FindSpawn(content.Zones.All, shape.Spawn)
-            ?? throw new System.InvalidOperationException($"{shape.Id}'s spawn '{shape.Spawn}' isn't in any zone.");
-
-        public static float TeleportSpeed(ShapeLandContent content)
+        var fastest = 0f;
+        foreach (var shape in content.Shapes.All)
         {
-            var fastest = 0f;
-            foreach (var shape in content.Shapes.All)
-            {
-                fastest = System.Math.Max(fastest, System.Math.Max(shape.MaxSpeed, shape.JumpVelocity));
-            }
-
-            return 1.5f * fastest;
+            fastest = System.Math.Max(fastest, System.Math.Max(shape.MaxSpeed, shape.JumpVelocity));
         }
 
-        public const string PropKind = "prop",
-            PrimitiveKind = "primitive",
-            WallKind = "wall";
+        return 1.5f * fastest;
+    }
 
-        public static CollisionWorld Create(ShapeLandContent content, Zone zone)
+    public const string PropKind = "prop",
+        PrimitiveKind = "primitive",
+        WallKind = "wall";
+
+    public static CollisionWorld Create(ShapeLandContent content, Zone zone)
+    {
+        var meshes = new List<CollisionMesh>();
+        foreach (var chunk in zone.Chunks)
         {
-            var meshes = new List<CollisionMesh>();
-            foreach (var chunk in zone.Chunks)
+            foreach (var placement in chunk.Placements)
             {
-                foreach (var placement in chunk.Placements)
+                var mesh = Placed(content, placement);
+                mesh.Tag = placement.Tag;
+                mesh.StartsOff = placement.Off;
+                mesh.Kind = placement.Primitive is null ? PropKind : PrimitiveKind;
+                meshes.Add(mesh);
+            }
+
+            foreach (var pad in Pads(chunk))
+            {
+                var mesh = Placed(content, pad);
+                mesh.Kind = PrimitiveKind;
+                meshes.Add(mesh);
+            }
+
+            foreach (var volume in chunk.Volumes)
+            {
+                if (volume.Kind == VolumeKind.Wall)
                 {
-                    var mesh = Placed(content, placement);
-                    mesh.Tag = placement.Tag;
-                    mesh.StartsOff = placement.Off;
-                    mesh.Kind = placement.Primitive is null ? PropKind : PrimitiveKind;
+                    var mesh = CollisionMesh.Box(
+                        volume.Size,
+                        Matrix4x4.CreateFromQuaternion(ZoneGrid.Rotation(volume.Rotation)) * Matrix4x4.CreateTranslation(volume.Position)
+                    );
+                    mesh.Kind = WallKind;
                     meshes.Add(mesh);
                 }
-
-                foreach (var pad in Pads(chunk))
-                {
-                    var mesh = Placed(content, pad);
-                    mesh.Kind = PrimitiveKind;
-                    meshes.Add(mesh);
-                }
-
-                foreach (var volume in chunk.Volumes)
-                {
-                    if (volume.Kind == VolumeKind.Wall)
-                    {
-                        var mesh = CollisionMesh.Box(
-                            volume.Size,
-                            Matrix4x4.CreateFromQuaternion(ZoneGrid.Rotation(volume.Rotation)) * Matrix4x4.CreateTranslation(volume.Position)
-                        );
-                        mesh.Kind = WallKind;
-                        meshes.Add(mesh);
-                    }
-                }
             }
-
-            return new CollisionWorld(new ZoneTerrain(zone), meshes, zone.KillHeight ?? content.Settings.World.KillHeight, content.Movement.MaxSlope);
         }
 
-        public static IEnumerable<Placement> Pads(ZoneChunk chunk)
+        return new CollisionWorld(new ZoneTerrain(zone), meshes, zone.KillHeight ?? content.Settings.World.KillHeight, content.Movement.MaxSlope);
+    }
+
+    public static IEnumerable<Placement> Pads(ZoneChunk chunk)
+    {
+        foreach (var spawn in chunk.Spawns)
         {
-            foreach (var spawn in chunk.Spawns)
+            if (spawn.Volume.Pad is { } pad)
             {
-                if (spawn.Volume.Pad is { } pad)
-                {
-                    yield return pad;
-                }
-            }
-
-            foreach (var teleporter in chunk.Teleporters)
-            {
-                if (teleporter.Volume.Pad is { } pad)
-                {
-                    yield return pad;
-                }
-            }
-
-            foreach (var trigger in chunk.Triggers)
-            {
-                if (trigger.Volume.Pad is { } pad)
-                {
-                    yield return pad;
-                }
+                yield return pad;
             }
         }
 
-        private static CollisionMesh Placed(ShapeLandContent content, Placement placement)
+        foreach (var teleporter in chunk.Teleporters)
         {
-            var triangles = placement.Primitive is null
-                ? content.Props[placement.Prop].Collision
-                : PrimitiveMesher.For(placement, content.Settings.Primitives);
-            return CollisionMesh.Placed(triangles, placement.Matrix());
+            if (teleporter.Volume.Pad is { } pad)
+            {
+                yield return pad;
+            }
         }
+
+        foreach (var trigger in chunk.Triggers)
+        {
+            if (trigger.Volume.Pad is { } pad)
+            {
+                yield return pad;
+            }
+        }
+    }
+
+    private static CollisionMesh Placed(ShapeLandContent content, Placement placement)
+    {
+        var triangles = placement.Primitive is null
+            ? content.Props[placement.Prop].Collision
+            : PrimitiveMesher.For(placement, content.Settings.Primitives);
+        return CollisionMesh.Placed(triangles, placement.Matrix());
     }
 }

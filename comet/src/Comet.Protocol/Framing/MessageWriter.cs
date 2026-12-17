@@ -3,107 +3,106 @@ using System.Buffers;
 using System.Buffers.Binary;
 using MessagePack;
 
-namespace Comet.Protocol.Framing
+namespace Comet.Protocol.Framing;
+
+/// <summary>Tick (4 bytes, little-endian), then messages as varint ID, varint payload length and MessagePack payload. Not thread-safe.</summary>
+public sealed class MessageWriter : IBufferWriter<byte>
 {
-    /// <summary>Tick (4 bytes, little-endian), then messages as varint ID, varint payload length and MessagePack payload. Not thread-safe.</summary>
-    public sealed class MessageWriter : IBufferWriter<byte>
+    /// <summary>The frame header's length in bytes: the tick.</summary>
+    public const int TickSize = 4;
+
+    private readonly MessagePackSerializerOptions _options;
+    private byte[] _buffer;
+    private int _length;
+
+    public MessageWriter(int initialCapacity = 512, MessagePackSerializerOptions? options = null)
     {
-        /// <summary>The frame header's length in bytes: the tick.</summary>
-        public const int TickSize = 4;
+        _buffer = new byte[initialCapacity];
+        _options = options ?? ProtocolSerializer.Options;
+    }
 
-        private readonly MessagePackSerializerOptions _options;
-        private byte[] _buffer;
-        private int _length;
+    public int Length => _length;
 
-        public MessageWriter(int initialCapacity = 512, MessagePackSerializerOptions? options = null)
+    public int MessageCount { get; private set; }
+
+    public ReadOnlyMemory<byte> WrittenMemory => new ReadOnlyMemory<byte>(_buffer, 0, _length);
+
+    public ReadOnlySpan<byte> WrittenSpan => new ReadOnlySpan<byte>(_buffer, 0, _length);
+
+    public void BeginFrame(uint tick)
+    {
+        Clear();
+        BinaryPrimitives.WriteUInt32LittleEndian(GetSpan(TickSize), tick);
+        _length = TickSize;
+    }
+
+    public void Clear()
+    {
+        _length = 0;
+        MessageCount = 0;
+    }
+
+    public void Write<T>(ushort messageId, in T message)
+    {
+        _length += Varint.Write(GetSpan(Varint.MaxLength), messageId);
+
+        var lengthPosition = _length;
+        GetSpan(1);
+        _length++;
+        var payloadStart = _length;
+
+        MessagePackSerializer.Serialize(this, message, _options);
+
+        var payloadLength = _length - payloadStart;
+        var extra = Varint.SizeOf((uint)payloadLength) - 1;
+        if (extra > 0)
         {
-            _buffer = new byte[initialCapacity];
-            _options = options ?? ProtocolSerializer.Options;
+            GetSpan(extra);
+            Buffer.BlockCopy(_buffer, payloadStart, _buffer, payloadStart + extra, payloadLength);
+            _length += extra;
         }
+        Varint.Write(_buffer.AsSpan(lengthPosition), (uint)payloadLength);
+        MessageCount++;
+    }
 
-        public int Length => _length;
+    public void Append(MessageWriter messages) => Append(messages, messages.Length, messages.MessageCount);
 
-        public int MessageCount { get; private set; }
+    public void Append(MessageWriter messages, int length, int count)
+    {
+        messages.WrittenSpan.Slice(0, length).CopyTo(GetSpan(length));
+        _length += length;
+        MessageCount += count;
+    }
 
-        public ReadOnlyMemory<byte> WrittenMemory => new ReadOnlyMemory<byte>(_buffer, 0, _length);
+    public void RemoveStart(int length, int count)
+    {
+        Buffer.BlockCopy(_buffer, length, _buffer, 0, _length - length);
+        _length -= length;
+        MessageCount -= count;
+    }
 
-        public ReadOnlySpan<byte> WrittenSpan => new ReadOnlySpan<byte>(_buffer, 0, _length);
+    void IBufferWriter<byte>.Advance(int count) => _length += count;
 
-        public void BeginFrame(uint tick)
+    Memory<byte> IBufferWriter<byte>.GetMemory(int sizeHint)
+    {
+        EnsureCapacity(sizeHint);
+        return _buffer.AsMemory(_length);
+    }
+
+    Span<byte> IBufferWriter<byte>.GetSpan(int sizeHint) => GetSpan(sizeHint);
+
+    private Span<byte> GetSpan(int sizeHint)
+    {
+        EnsureCapacity(sizeHint);
+        return _buffer.AsSpan(_length);
+    }
+
+    private void EnsureCapacity(int sizeHint)
+    {
+        var needed = _length + Math.Max(sizeHint, 1);
+        if (needed > _buffer.Length)
         {
-            Clear();
-            BinaryPrimitives.WriteUInt32LittleEndian(GetSpan(TickSize), tick);
-            _length = TickSize;
-        }
-
-        public void Clear()
-        {
-            _length = 0;
-            MessageCount = 0;
-        }
-
-        public void Write<T>(ushort messageId, in T message)
-        {
-            _length += Varint.Write(GetSpan(Varint.MaxLength), messageId);
-
-            var lengthPosition = _length;
-            GetSpan(1);
-            _length++;
-            var payloadStart = _length;
-
-            MessagePackSerializer.Serialize(this, message, _options);
-
-            var payloadLength = _length - payloadStart;
-            var extra = Varint.SizeOf((uint)payloadLength) - 1;
-            if (extra > 0)
-            {
-                GetSpan(extra);
-                Buffer.BlockCopy(_buffer, payloadStart, _buffer, payloadStart + extra, payloadLength);
-                _length += extra;
-            }
-            Varint.Write(_buffer.AsSpan(lengthPosition), (uint)payloadLength);
-            MessageCount++;
-        }
-
-        public void Append(MessageWriter messages) => Append(messages, messages.Length, messages.MessageCount);
-
-        public void Append(MessageWriter messages, int length, int count)
-        {
-            messages.WrittenSpan.Slice(0, length).CopyTo(GetSpan(length));
-            _length += length;
-            MessageCount += count;
-        }
-
-        public void RemoveStart(int length, int count)
-        {
-            Buffer.BlockCopy(_buffer, length, _buffer, 0, _length - length);
-            _length -= length;
-            MessageCount -= count;
-        }
-
-        void IBufferWriter<byte>.Advance(int count) => _length += count;
-
-        Memory<byte> IBufferWriter<byte>.GetMemory(int sizeHint)
-        {
-            EnsureCapacity(sizeHint);
-            return _buffer.AsMemory(_length);
-        }
-
-        Span<byte> IBufferWriter<byte>.GetSpan(int sizeHint) => GetSpan(sizeHint);
-
-        private Span<byte> GetSpan(int sizeHint)
-        {
-            EnsureCapacity(sizeHint);
-            return _buffer.AsSpan(_length);
-        }
-
-        private void EnsureCapacity(int sizeHint)
-        {
-            var needed = _length + Math.Max(sizeHint, 1);
-            if (needed > _buffer.Length)
-            {
-                Array.Resize(ref _buffer, Math.Max(needed, _buffer.Length * 2));
-            }
+            Array.Resize(ref _buffer, Math.Max(needed, _buffer.Length * 2));
         }
     }
 }

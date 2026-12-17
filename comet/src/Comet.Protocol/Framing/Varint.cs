@@ -1,56 +1,55 @@
 using System;
 
-namespace Comet.Protocol.Framing
+namespace Comet.Protocol.Framing;
+
+/// <summary>Unsigned LEB128: 7 bits per byte, the top bit set when more bytes follow (0–127 take 1 byte, 128–16,383 take 2).</summary>
+public static class Varint
 {
-    /// <summary>Unsigned LEB128: 7 bits per byte, the top bit set when more bytes follow (0–127 take 1 byte, 128–16,383 take 2).</summary>
-    public static class Varint
+    /// <summary>The most bytes a 32-bit value takes.</summary>
+    public const int MaxLength = 5;
+
+    public static int SizeOf(uint value)
     {
-        /// <summary>The most bytes a 32-bit value takes.</summary>
-        public const int MaxLength = 5;
-
-        public static int SizeOf(uint value)
+        var size = 1;
+        while (value >= 0x80)
         {
-            var size = 1;
-            while (value >= 0x80)
-            {
-                value >>= 7;
-                size++;
-            }
-            return size;
+            value >>= 7;
+            size++;
         }
+        return size;
+    }
 
-        public static int Write(Span<byte> destination, uint value)
+    public static int Write(Span<byte> destination, uint value)
+    {
+        var i = 0;
+        while (value >= 0x80)
         {
-            var i = 0;
-            while (value >= 0x80)
-            {
-                destination[i++] = (byte)(value | 0x80);
-                value >>= 7;
-            }
-            destination[i++] = (byte)value;
-            return i;
+            destination[i++] = (byte)(value | 0x80);
+            value >>= 7;
         }
+        destination[i++] = (byte)value;
+        return i;
+    }
 
-        public static bool TryRead(ReadOnlySpan<byte> source, out uint value, out int bytesRead)
+    public static bool TryRead(ReadOnlySpan<byte> source, out uint value, out int bytesRead)
+    {
+        value = 0;
+        for (var i = 0; i < MaxLength && i < source.Length; i++)
         {
-            value = 0;
-            for (var i = 0; i < MaxLength && i < source.Length; i++)
+            var b = source[i];
+            if (i == MaxLength - 1 && b > 0x0F)
             {
-                var b = source[i];
-                if (i == MaxLength - 1 && b > 0x0F)
-                {
-                    break;
-                }
-                value |= (uint)(b & 0x7F) << (7 * i);
-                if (b < 0x80)
-                {
-                    bytesRead = i + 1;
-                    return true;
-                }
+                break;
             }
-            value = 0;
-            bytesRead = 0;
-            return false;
+            value |= (uint)(b & 0x7F) << (7 * i);
+            if (b < 0x80)
+            {
+                bytesRead = i + 1;
+                return true;
+            }
         }
+        value = 0;
+        bytesRead = 0;
+        return false;
     }
 }

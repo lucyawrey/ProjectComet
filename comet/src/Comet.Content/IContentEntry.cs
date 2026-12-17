@@ -1,9 +1,8 @@
-namespace Comet.Content
-{
-    public interface IContentEntry
-    {
-        string Id { get; }
+namespace Comet.Content;
 
-        int Number { get; set; }
-    }
+public interface IContentEntry
+{
+    string Id { get; }
+
+    int Number { get; set; }
 }

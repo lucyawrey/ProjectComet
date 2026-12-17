@@ -5,141 +5,140 @@ using System.Linq;
 using Comet.Content;
 using MessagePack;
 
-namespace ShapeLand.Shared.Content
+namespace ShapeLand.Shared.Content;
+
+public sealed class ShapeLandContent
 {
-    public sealed class ShapeLandContent
+    public static readonly MessagePackSerializerOptions SerializerOptions = ContentSerializer.CreateOptions(ShapeLandResolver.Instance);
+
+    public ShapeLandContent(
+        IEnumerable<Shape> shapes,
+        GameSettings settings,
+        StringTable strings,
+        IEnumerable<Prop> props,
+        IEnumerable<Zone> zones,
+        IEnumerable<Group>? groups = null,
+        IEnumerable<PlayerColor>? colors = null
+    )
     {
-        public static readonly MessagePackSerializerOptions SerializerOptions = ContentSerializer.CreateOptions(ShapeLandResolver.Instance);
-
-        public ShapeLandContent(
-            IEnumerable<Shape> shapes,
-            GameSettings settings,
-            StringTable strings,
-            IEnumerable<Prop> props,
-            IEnumerable<Zone> zones,
-            IEnumerable<Group>? groups = null,
-            IEnumerable<PlayerColor>? colors = null
-        )
-        {
-            Colors = new ContentTable<PlayerColor>("color", colors ?? Enumerable.Empty<PlayerColor>());
-            Groups = new ContentTable<Group>("group", (groups ?? Enumerable.Empty<Group>()).OrderBy(g => g.Number));
-            Settings = settings;
-            Movement = settings.Rules();
-            Props = new ContentTable<Prop>("prop", props.OrderBy(a => a.Number));
-            Shapes = new ContentTable<Shape>("shape", shapes.OrderBy(s => s.Number));
-            Strings = strings;
-            Zones = new ContentTable<Zone>("zone", zones.OrderBy(z => z.Number));
-        }
-
-        public ContentTable<Shape> Shapes { get; }
-
-        public ContentTable<PlayerColor> Colors { get; }
-
-        public uint ColorRgb(int number) =>
-            Colors.TryGet(number, out var color) ? color.Rgb
-            : Colors.All.Count > 0 ? Colors.All[0].Rgb
-            : 0xFFFFFF;
-
-        public GameSettings Settings { get; }
-
-        public Comet.Simulation.MovementRules Movement { get; }
-
-        public StringTable Strings { get; }
-
-        public ContentTable<Prop> Props { get; }
-
-        public ContentTable<Zone> Zones { get; }
-
-        public ContentTable<Group> Groups { get; }
-
-        public PrimitiveKind? BodyKind(Shape shape) =>
-            Groups.TryGet(shape.Look, out var look)
-                ? Comet
-                    .Content.Groups.Expand(new Placement { Group = look.Id }, key => Groups.TryGet(key, out var g) ? g : null)
-                    .FirstOrDefault(p => p.Role == "body")
-                    ?.Primitive?.Kind
-                : null;
-
-        public ulong Fingerprint { get; private set; }
-
-        public static ShapeLandContent Load(Stream stream)
-        {
-            var bytes = new MemoryStream();
-            stream.CopyTo(bytes);
-            var data = bytes.ToArray();
-            ContentFile file;
-            try
-            {
-                file = MessagePackSerializer.Deserialize<ContentFile>(data, SerializerOptions);
-            }
-            catch (MessagePackSerializationException e)
-            {
-                throw new ContentException("The content file is corrupt or from an incompatible build.", e);
-            }
-
-            return new ShapeLandContent(file.Shapes, file.Settings, file.Strings, file.Props, file.Zones, file.Groups, file.Colors)
-            {
-                Fingerprint = FingerprintOf(data),
-            };
-        }
-
-        public void Save(Stream stream)
-        {
-            var data = MessagePackSerializer.Serialize(
-                new ContentFile
-                {
-                    Shapes = Shapes.All.ToArray(),
-                    Strings = Strings,
-                    Props = Props.All.ToArray(),
-                    Zones = Zones.All.ToArray(),
-                    Settings = Settings,
-                    Groups = Groups.All.ToArray(),
-                    Colors = Colors.All.ToArray(),
-                },
-                SerializerOptions
-            );
-            Fingerprint = FingerprintOf(data);
-            stream.Write(data, 0, data.Length);
-        }
-
-        // 64-bit FNV-1a: the same on every platform.
-        private static ulong FingerprintOf(byte[] data)
-        {
-            var hash = 14695981039346656037UL;
-            foreach (var b in data)
-            {
-                hash = (hash ^ b) * 1099511628211UL;
-            }
-
-            return hash;
-        }
-
-        [MessagePackObject(AllowPrivate = true)]
-        internal sealed class ContentFile
-        {
-            [Key(0)]
-            public Shape[] Shapes { get; set; } = Array.Empty<Shape>();
-
-            [Key(2)]
-            public StringTable Strings { get; set; } = new StringTable();
-
-            [Key(3)]
-            public Zone[] Zones { get; set; } = Array.Empty<Zone>();
-
-            [Key(4)]
-            public Prop[] Props { get; set; } = Array.Empty<Prop>();
-
-            [Key(5)]
-            public GameSettings Settings { get; set; } = new GameSettings();
-
-            [Key(6)]
-            public Group[] Groups { get; set; } = Array.Empty<Group>();
-
-            [Key(7)]
-            public PlayerColor[] Colors { get; set; } = Array.Empty<PlayerColor>();
-        }
+        Colors = new ContentTable<PlayerColor>("color", colors ?? Enumerable.Empty<PlayerColor>());
+        Groups = new ContentTable<Group>("group", (groups ?? Enumerable.Empty<Group>()).OrderBy(g => g.Number));
+        Settings = settings;
+        Movement = settings.Rules();
+        Props = new ContentTable<Prop>("prop", props.OrderBy(a => a.Number));
+        Shapes = new ContentTable<Shape>("shape", shapes.OrderBy(s => s.Number));
+        Strings = strings;
+        Zones = new ContentTable<Zone>("zone", zones.OrderBy(z => z.Number));
     }
 
-    [GeneratedMessagePackResolver]
-    internal sealed partial class ShapeLandResolver { }
+    public ContentTable<Shape> Shapes { get; }
+
+    public ContentTable<PlayerColor> Colors { get; }
+
+    public uint ColorRgb(int number) =>
+        Colors.TryGet(number, out var color) ? color.Rgb
+        : Colors.All.Count > 0 ? Colors.All[0].Rgb
+        : 0xFFFFFF;
+
+    public GameSettings Settings { get; }
+
+    public Comet.Simulation.MovementRules Movement { get; }
+
+    public StringTable Strings { get; }
+
+    public ContentTable<Prop> Props { get; }
+
+    public ContentTable<Zone> Zones { get; }
+
+    public ContentTable<Group> Groups { get; }
+
+    public PrimitiveKind? BodyKind(Shape shape) =>
+        Groups.TryGet(shape.Look, out var look)
+            ? Comet
+                .Content.Groups.Expand(new Placement { Group = look.Id }, key => Groups.TryGet(key, out var g) ? g : null)
+                .FirstOrDefault(p => p.Role == "body")
+                ?.Primitive?.Kind
+            : null;
+
+    public ulong Fingerprint { get; private set; }
+
+    public static ShapeLandContent Load(Stream stream)
+    {
+        var bytes = new MemoryStream();
+        stream.CopyTo(bytes);
+        var data = bytes.ToArray();
+        ContentFile file;
+        try
+        {
+            file = MessagePackSerializer.Deserialize<ContentFile>(data, SerializerOptions);
+        }
+        catch (MessagePackSerializationException e)
+        {
+            throw new ContentException("The content file is corrupt or from an incompatible build.", e);
+        }
+
+        return new ShapeLandContent(file.Shapes, file.Settings, file.Strings, file.Props, file.Zones, file.Groups, file.Colors)
+        {
+            Fingerprint = FingerprintOf(data),
+        };
+    }
+
+    public void Save(Stream stream)
+    {
+        var data = MessagePackSerializer.Serialize(
+            new ContentFile
+            {
+                Shapes = Shapes.All.ToArray(),
+                Strings = Strings,
+                Props = Props.All.ToArray(),
+                Zones = Zones.All.ToArray(),
+                Settings = Settings,
+                Groups = Groups.All.ToArray(),
+                Colors = Colors.All.ToArray(),
+            },
+            SerializerOptions
+        );
+        Fingerprint = FingerprintOf(data);
+        stream.Write(data, 0, data.Length);
+    }
+
+    // 64-bit FNV-1a: the same on every platform.
+    private static ulong FingerprintOf(byte[] data)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var b in data)
+        {
+            hash = (hash ^ b) * 1099511628211UL;
+        }
+
+        return hash;
+    }
+
+    [MessagePackObject(AllowPrivate = true)]
+    internal sealed class ContentFile
+    {
+        [Key(0)]
+        public Shape[] Shapes { get; set; } = Array.Empty<Shape>();
+
+        [Key(2)]
+        public StringTable Strings { get; set; } = new StringTable();
+
+        [Key(3)]
+        public Zone[] Zones { get; set; } = Array.Empty<Zone>();
+
+        [Key(4)]
+        public Prop[] Props { get; set; } = Array.Empty<Prop>();
+
+        [Key(5)]
+        public GameSettings Settings { get; set; } = new GameSettings();
+
+        [Key(6)]
+        public Group[] Groups { get; set; } = Array.Empty<Group>();
+
+        [Key(7)]
+        public PlayerColor[] Colors { get; set; } = Array.Empty<PlayerColor>();
+    }
 }
+
+[GeneratedMessagePackResolver]
+internal sealed partial class ShapeLandResolver { }
