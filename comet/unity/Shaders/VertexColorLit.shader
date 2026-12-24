@@ -30,6 +30,7 @@ Shader "Comet/Vertex Color Lit"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fragment _ _SCREEN_SPACE_OCCLUSION
+            #pragma multi_compile_fragment _ _EXPOSURE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
 
@@ -96,7 +97,7 @@ Shader "Comet/Vertex Color Lit"
                 surface.occlusion = 1;
 
                 half4 color = UniversalFragmentBlinnPhong(inputData, surface);
-                color.rgb = MixFog(color.rgb, inputData.fogCoord);
+                color.rgb = ClampExposed(GetPreExposureMultiplier() * MixFog(color.rgb, inputData.fogCoord));
                 color.a = 1;
                 return color;
             }

@@ -20,13 +20,13 @@ RenderSettings:
   m_FogDensity: 0.01
   m_LinearFogStart: 0
   m_LinearFogEnd: 300
-  m_AmbientSkyColor: {r: 0.45, g: 0.5, b: 0.6, a: 1}
+  m_AmbientSkyColor: {r: 0.2584336, g: 0.28946662, b: 0.3515327, a: 1}
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
   m_AmbientIntensity: 1
   m_AmbientMode: 3
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
-  m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
+  m_SkyboxMaterial: {fileID: 2100000, guid: 5cccfcdcbd63c4ee7a30e3e47d74169a, type: 2}
   m_HaloStrength: 0.5
   m_FlareStrength: 1
   m_FlareFadeSpeed: 3
@@ -35,7 +35,7 @@ RenderSettings:
   m_DefaultReflectionMode: 0
   m_DefaultReflectionResolution: 128
   m_ReflectionBounces: 1
-  m_ReflectionIntensity: 1
+  m_ReflectionIntensity: 0.59979695
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
   m_UseRadianceAmbientProbe: 0
@@ -53,7 +53,7 @@ LightmapSettings:
     m_EnableBakedLightmaps: 1
     m_EnableRealtimeLightmaps: 0
   m_LightmapEditorSettings:
-    serializedVersion: 12
+    serializedVersion: 13
     m_Resolution: 2
     m_BakeResolution: 40
     m_AtlasSize: 1024
@@ -193,6 +193,7 @@ MonoBehaviour:
   m_PivotReferenceSize: 0
   m_Pivot: 0
   m_WorldSpaceCollider: {fileID: 0}
+  m_GenerateAccessibilityHierarchy: 1
 --- !u!4 &910666502
 Transform:
   m_ObjectHideFlags: 0
@@ -220,18 +221,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9ea0bb851f71e3ac0ab871b06443e8cf, type: 3}
   m_Name: 
   m_EditorClassIdentifier: ShapeLand.Client::ShapeLand.Client.NameTags
---- !u!114 &910666507
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 910666498}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8310348e065f4925b12df08300886845, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: ShapeLand.Client::ShapeLand.Client.Signs
 --- !u!114 &910666504
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -257,6 +246,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: ShapeLand.Client::ShapeLand.Client.CollisionDebug
   colors: {fileID: 11400000, guid: e08c3b2641094102b9d46b3932c7a870, type: 2}
+  propColor: {r: 0.75, g: 0.75, b: 0.75, a: 0.45}
+  primitiveColor: {r: 0.7, g: 0.6, b: 1, a: 0.45}
 --- !u!114 &910666506
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -270,6 +261,18 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Comet.Unity::Comet.Unity.CollisionView
   shader: {fileID: 4800000, guid: 662981f7183732ff4a79af7c3e42d4be, type: 3}
+--- !u!114 &910666507
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 910666498}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8310348e065f4925b12df08300886845, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: ShapeLand.Client::ShapeLand.Client.Signs
 --- !u!1 &1117559766
 GameObject:
   m_ObjectHideFlags: 0
@@ -363,6 +366,7 @@ MonoBehaviour:
   m_PivotReferenceSize: 0
   m_Pivot: 0
   m_WorldSpaceCollider: {fileID: 0}
+  m_GenerateAccessibilityHierarchy: 1
 --- !u!114 &1117559771
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -469,7 +473,7 @@ Light:
   m_ForceVisible: 0
   m_ShapeRadius: 0.025
   m_ShadowAngle: 0
-  m_LightUnit: 1
+  m_LightUnit: 2
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
 --- !u!4 &1497117271
@@ -524,6 +528,7 @@ MonoBehaviour:
   pitchLimits: {x: -10, y: 70}
   groundClearance: 0.3
   showcase: {x: 30, y: 25, z: 6}
+  showcaseGlideSeconds: 0.4
 --- !u!20 &1791137202
 Camera:
   m_ObjectHideFlags: 0
