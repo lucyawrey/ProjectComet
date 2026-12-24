@@ -240,9 +240,10 @@ namespace Comet.Unity.Editor
 
         private static string RunDotnet(string dotnet, string root, string arguments, out int exitCode, out string errors)
         {
+            // Not the Unity project's folder: Unity writes a global.json there that asks for its own SDK.
             var start = new ProcessStartInfo(dotnet, arguments)
             {
-                WorkingDirectory = root,
+                WorkingDirectory = LocalServerPort.CheckoutRoot(root),
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,

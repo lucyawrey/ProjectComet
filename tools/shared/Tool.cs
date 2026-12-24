@@ -12,7 +12,7 @@ public static class Tool
     public static string Command(string tool) => IsWindows ? $"tools\\run {tool}" : $"tools/run {tool}";
 
     public static int RunTool(string tool, params string[] args) =>
-        Run("dotnet", ["run", "--file", Path.Combine(Repo, "tools", tool + ".cs"), "--", .. args]);
+        Run(Info("dotnet", ["run", "--file", Path.Combine(Repo, "tools", tool + ".cs"), "--", .. args], Repo));
 
     public static void Usage(int exitCode = 0)
     {

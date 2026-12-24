@@ -70,7 +70,7 @@ namespace Comet.Unity.Editor
 
             var start = new ProcessStartInfo(Dotnet(), $"run --project \"{ProjectPath(settings.contentBuildProject)}\" -- build")
             {
-                WorkingDirectory = ProjectRoot,
+                WorkingDirectory = LocalServerPort.CheckoutRoot(ProjectRoot),
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
